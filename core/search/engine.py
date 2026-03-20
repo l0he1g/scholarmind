@@ -92,10 +92,20 @@ class EmbeddingGenerator:
             import openai
             api_key = self.config.get('api_key')
             if not api_key:
-                logger.warning("OpenAI API key not found, falling back to TF-IDF")
+                logger.warning("API key not found, falling back to TF-IDF")
                 self.provider = 'tfidf'
+                self.dimension = 512  # TF-IDF 默认维度
             else:
-                self.client = openai.OpenAI(api_key=api_key)
+                # 支持自定义 base_url（如硅基流动）
+                base_url = self.config.get('base_url')
+                if base_url:
+                    self.client = openai.OpenAI(
+                        api_key=api_key,
+                        base_url=base_url
+                    )
+                    logger.info(f"Using custom OpenAI-compatible endpoint: {base_url}")
+                else:
+                    self.client = openai.OpenAI(api_key=api_key)
                 
         elif self.provider == 'local':
             try:
@@ -116,22 +126,28 @@ class EmbeddingGenerator:
     async def generate(self, text: str) -> List[float]:
         """
         生成文本的向量嵌入
-        
+
         Args:
             text: 输入文本
-            
+
         Returns:
             向量嵌入
         """
         if self.provider == 'openai':
             try:
-                response = await self.client.embeddings.create(
-                    model=self.model,
-                    input=text[:8000]  # OpenAI 有长度限制
+                # 使用同步调用（OpenAI SDK 默认是同步的）
+                import asyncio
+                loop = asyncio.get_event_loop()
+                response = await loop.run_in_executor(
+                    None,
+                    lambda: self.client.embeddings.create(
+                        model=self.model,
+                        input=text[:8000]
+                    )
                 )
                 return response.data[0].embedding
             except Exception as e:
-                logger.error(f"OpenAI embedding failed: {e}")
+                logger.error(f"Embedding generation failed: {e}")
                 return self._fallback_embedding(text)
                 
         elif self.provider == 'local':
@@ -438,11 +454,15 @@ class ExperienceSearchEngine:
         self.config = config
         self.storage_dir = Path('data/search')
         self.storage_dir.mkdir(parents=True, exist_ok=True)
-        
+
         # 初始化组件
         self.embedding_generator = EmbeddingGenerator(config.get('embedding', {}))
-        self.index = ExperienceIndex(config, self.storage_dir)
-        
+
+        # 使用 embedding_generator 的实际维度更新索引配置
+        index_config = config.copy()
+        index_config['dimension'] = self.embedding_generator.dimension
+        self.index = ExperienceIndex(index_config, self.storage_dir)
+
         # 搜索权重
         self.vector_weight = config.get('vector_weight', 0.7)
         self.keyword_weight = config.get('keyword_weight', 0.3)

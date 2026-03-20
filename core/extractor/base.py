@@ -33,7 +33,11 @@ class BaseExtractor(ABC):
         self.model = self.llm_config.get('model', 'claude-3-5-sonnet-20241022')
         self.temperature = self.llm_config.get('temperature', 0.2)
         self.max_tokens = self.llm_config.get('max_tokens', 4096)
-        
+
+        # 重试配置
+        self.max_retries = self.llm_config.get('max_retries', 3)
+        self.retry_delay = self.llm_config.get('retry_delay', 1.0)
+
         # 初始化 LLM 客户端
         self._init_llm_client()
         
@@ -42,9 +46,15 @@ class BaseExtractor(ABC):
         if self.provider == 'anthropic':
             api_key = self.llm_config.get('anthropic_api_key') or \
                      self.llm_config.get('api_key')
+            base_url = self.llm_config.get('anthropic_base_url')
             if not api_key:
                 raise ValueError("Anthropic API key not found")
-            self.client = anthropic.Anthropic(api_key=api_key)
+            if base_url:
+                self.client = anthropic.AsyncAnthropic(api_key=api_key, base_url=base_url)
+                logger.debug(f"Initialized Anthropic client with custom base_url: {base_url}")
+            else:
+                self.client = anthropic.AsyncAnthropic(api_key=api_key)
+                logger.debug("Initialized Anthropic client with default base_url")
         elif self.provider == 'openai':
             api_key = self.llm_config.get('openai_api_key') or \
                      self.llm_config.get('api_key')
@@ -53,18 +63,80 @@ class BaseExtractor(ABC):
             self.client = openai.AsyncOpenAI(api_key=api_key)
         else:
             raise ValueError(f"Unsupported LLM provider: {self.provider}")
-            
-    async def _call_llm(self, prompt: str, system_prompt: Optional[str] = None) -> str:
+
+    async def _call_llm_with_retry(
+        self,
+        prompt: str,
+        system_prompt: Optional[str] = None
+    ) -> str:
         """
-        调用 LLM
-        
+        带重试的 LLM 调用
+
         Args:
             prompt: 用户提示
             system_prompt: 系统提示
-            
+
         Returns:
             LLM 响应文本
         """
+        last_exception = None
+
+        for attempt in range(self.max_retries):
+            try:
+                return await self._call_llm(prompt, system_prompt)
+            except asyncio.TimeoutError as e:
+                last_exception = e
+                logger.warning(
+                    f"LLM call timeout (attempt {attempt + 1}/{self.max_retries})"
+                )
+            except ConnectionError as e:
+                last_exception = e
+                logger.warning(
+                    f"LLM connection error (attempt {attempt + 1}/{self.max_retries}): {e}"
+                )
+            except Exception as e:
+                last_exception = e
+                # 检查是否为可重试错误
+                error_msg = str(e).lower()
+                retriable_keywords = ['timeout', 'connection', 'network', 'rate limit', '503', '502']
+                is_retriable = any(keyword in error_msg for keyword in retriable_keywords)
+
+                if not is_retriable:
+                    logger.error(f"Non-retriable error: {e}")
+                    raise
+
+                logger.warning(
+                    f"LLM call failed (attempt {attempt + 1}/{self.max_retries}): {e}"
+                )
+
+            # 指数退避
+            if attempt < self.max_retries - 1:
+                wait_time = self.retry_delay * (2 ** attempt)
+                logger.debug(f"Waiting {wait_time:.1f}s before retry...")
+                await asyncio.sleep(wait_time)
+
+        # 所有重试都失败
+        logger.error(f"All {self.max_retries} retry attempts failed")
+        raise last_exception
+
+    async def _call_llm(self, prompt: str, system_prompt: Optional[str] = None) -> str:
+        """
+        调用 LLM
+
+        Args:
+            prompt: 用户提示
+            system_prompt: 系统提示
+
+        Returns:
+            LLM 响应文本
+        """
+        # 记录 LLM 调用信息（DEBUG 级别）
+        base_url = self.llm_config.get('anthropic_base_url', 'default')
+        if self.provider == 'anthropic':
+            logger.debug(f"LLM API Call - Provider: {self.provider}, Model: {self.model}, Base URL: {base_url}, Max tokens: {self.max_tokens}, Temperature: {self.temperature}")
+        elif self.provider == 'openai':
+            logger.debug(f"LLM API Call - Provider: {self.provider}, Model: {self.model}, Max tokens: {self.max_tokens}, Temperature: {self.temperature}")
+
         try:
             if self.provider == 'anthropic':
                 messages = []
@@ -100,40 +172,81 @@ class BaseExtractor(ABC):
             
     def _parse_json_response(self, response: str) -> Dict[str, Any]:
         """
-        解析 JSON 响应
-        
+        解析 LLM 返回的 JSON（增强版，支持多种格式）
+
+        支持的格式：
+        1. Markdown 代码块: ```json ... ```
+        2. 纯 JSON: { ... }
+        3. 带前缀的 JSON: JSON: { ... }
+        4. 带标签的 JSON: json: { ... }
+
         Args:
             response: LLM 响应文本
-            
+
         Returns:
             解析后的字典
         """
-        # 尝试提取 JSON 代码块
         import re
-        
-        # 匹配 ```json ... ``` 格式
-        json_match = re.search(r'```(?:json)?\s*({.*?})\s*```', response, re.DOTALL)
-        if json_match:
-            json_str = json_match.group(1)
-        else:
-            # 尝试直接解析整个响应
-            json_str = response.strip()
-            # 移除可能的前缀/后缀
-            if json_str.startswith('{'):
-                json_str = json_str
-            else:
-                # 尝试找 JSON 开始位置
-                start_idx = json_str.find('{')
-                end_idx = json_str.rfind('}')
-                if start_idx != -1 and end_idx != -1:
-                    json_str = json_str[start_idx:end_idx+1]
-                    
-        try:
-            return json.loads(json_str)
-        except json.JSONDecodeError as e:
-            logger.error(f"Failed to parse JSON: {e}")
-            logger.debug(f"Response: {response[:500]}")
+
+        if not response or not response.strip():
+            logger.warning("Empty response received")
             return {}
+
+        response = response.strip()
+
+        # 尝试多种模式提取 JSON
+        patterns = [
+            r'```json\s*(\{.*?\})\s*```',      # ```json { ... }```
+            r'```JSON\s*(\{.*?\})\s*```',      # ```JSON { ... }```
+            r'```\s*(\{.*?\})\s*```',          # ``` { ... }```
+            r'JSON\s*:\s*(\{.*?\})',           # JSON: { ... }
+            r'json\s*:\s*(\{.*?\})',           # json: { ... }
+        ]
+
+        json_str = None
+        for pattern in patterns:
+            match = re.search(pattern, response, re.DOTALL)
+            if match:
+                json_str = match.group(1)
+                logger.debug(f"Found JSON using pattern: {pattern[:30]}...")
+                break
+
+        # 如果模式匹配失败，尝试找完整的 JSON 对象
+        if not json_str:
+            start_idx = response.find('{')
+            if start_idx != -1:
+                # 找到匹配的右括号
+                brace_count = 0
+                for i in range(start_idx, len(response)):
+                    if response[i] == '{':
+                        brace_count += 1
+                    elif response[i] == '}':
+                        brace_count -= 1
+                        if brace_count == 0:
+                            json_str = response[start_idx:i+1]
+                            break
+
+        if not json_str:
+            logger.warning("No valid JSON found in response")
+            logger.debug(f"Response preview: {response[:200]}...")
+            return {}
+
+        # 解析 JSON
+        try:
+            data = json.loads(json_str)
+        except json.JSONDecodeError as e:
+            logger.error(f"JSON parsing failed: {e}")
+            logger.debug(f"Failed JSON string: {json_str[:200]}...")
+            return {}
+
+        # 验证数据结构
+        if not isinstance(data, dict):
+            logger.warning(f"JSON response is not a dictionary, got {type(data).__name__}")
+            return {}
+
+        logger.debug(f"Successfully parsed JSON with {len(data)} keys")
+        return data
+
             
     @abstractmethod
     async def extract(self, paper_content: Dict[str, str]) -> ExtractedExperiences:

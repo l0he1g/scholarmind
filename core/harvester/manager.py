@@ -14,7 +14,6 @@ from loguru import logger
 
 from .models import PaperMetadata, ResearchQuery, HarvestResult, PaperSource
 from .arxiv_source import ArxivHarvester
-from .semantic_scholar_source import SemanticScholarHarvester
 
 
 class HarvestManager:
@@ -49,11 +48,6 @@ class HarvestManager:
         arxiv_config = self.config.get('arxiv', {})
         if arxiv_config.get('enabled', True):
             self.harvesters[PaperSource.ARXIV] = ArxivHarvester(arxiv_config)
-            
-        # Semantic Scholar
-        s2_config = self.config.get('semantic_scholar', {})
-        if s2_config.get('enabled', True):
-            self.harvesters[PaperSource.SEMANTIC_SCHOLAR] = SemanticScholarHarvester(s2_config)
             
     def _init_storage(self):
         """初始化存储目录"""
@@ -152,88 +146,96 @@ class HarvestManager:
         
     async def harvest(self, query: ResearchQuery) -> HarvestResult:
         """
-        执行采集任务
-        
+        执行采集任务（改进版：单个源失败不影响其他源）
+
         Args:
             query: 研究查询条件
-            
+
         Returns:
             采集结果
         """
         logger.info(f"Starting harvest with query: {query.keywords}")
-        
+
         all_papers = []
         source_distribution = {}
-        
-        # 并发从多个源采集
-        async with asyncio.TaskGroup() as tg:
-            tasks = {}
-            for source, harvester in self.harvesters.items():
-                task = tg.create_task(
-                    self._harvest_from_source(harvester, query)
-                )
-                tasks[source] = task
-                
-        # 收集结果
-        for source, task in tasks.items():
-            papers = task.result()
-            all_papers.append(papers)
-            source_distribution[source.value] = len(papers)
-            
+
+        # 使用 gather 替代 TaskGroup，每个任务独立失败
+        tasks = []
+        sources = []
+        for source, harvester in self.harvesters.items():
+            task = self._harvest_from_source_safe(harvester, query, source)
+            tasks.append(task)
+            sources.append(source)
+
+        # 等待所有任务完成（即使部分失败）
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+
+        # 处理结果
+        for i, result in enumerate(results):
+            source = sources[i]
+
+            if isinstance(result, Exception):
+                logger.error(f"Failed to harvest from {source}: {result}")
+                source_distribution[source.value] = 0
+            else:
+                all_papers.append(result)
+                source_distribution[source.value] = len(result)
+
         # 合并
         merged_papers = self._merge_papers(all_papers)
-        
+
         # 去重
         unique_papers = self._deduplicate_papers(merged_papers)
-        
+
         # 质量过滤
         filtered_papers = self._apply_quality_filter(unique_papers)
-        
+
         # 排序
         if query.sort_by == 'citation_count':
             filtered_papers.sort(key=lambda p: p.citation_count, reverse=True)
         elif query.sort_by == 'published_date':
             filtered_papers.sort(
-                key=lambda p: p.published_date or datetime.min, 
+                key=lambda p: p.published_date or datetime.min,
                 reverse=True
             )
         else:
             # 默认按质量评分排序
             filtered_papers.sort(key=lambda p: p.quality_score, reverse=True)
-            
+
         # 保存元数据
         await self._save_metadata(filtered_papers)
-        
+
         # 更新已采集集合
         for paper in filtered_papers:
             self._harvested_ids.add(paper.paper_id)
-            
+
         result = HarvestResult(
             query=query,
             papers=filtered_papers,
             total_found=len(merged_papers),
             source_distribution=source_distribution
         )
-        
+
         logger.info(
             f"Harvest completed: {len(filtered_papers)} papers "
             f"from {len(all_papers)} sources"
         )
-        
+
         return result
+
         
     async def _harvest_from_source(
-        self, 
-        harvester, 
+        self,
+        harvester,
         query: ResearchQuery
     ) -> List[PaperMetadata]:
         """
-        从单个数据源采集
-        
+        从单个数据源采集（保留用于向后兼容）
+
         Args:
             harvester: 采集器实例
             query: 查询条件
-            
+
         Returns:
             论文列表
         """
@@ -244,17 +246,45 @@ class HarvestManager:
         except Exception as e:
             logger.error(f"Error harvesting from {harvester.source}: {e}")
             return []
+
+    async def _harvest_from_source_safe(
+        self,
+        harvester,
+        query: ResearchQuery,
+        source: PaperSource
+    ) -> List[PaperMetadata]:
+        """
+        安全地从单个源采集（带详细错误处理）
+
+        Args:
+            harvester: 采集器实例
+            query: 查询条件
+            source: 数据源
+
+        Returns:
+            论文列表
+        """
+        try:
+            async with harvester:
+                papers = await harvester.search(query)
+                logger.info(f"Successfully harvested {len(papers)} papers from {source}")
+                return papers
+        except Exception as e:
+            logger.error(f"Error harvesting from {source}: {e}", exc_info=True)
+            # 返回空列表而不是抛出异常
+            return []
+
             
     async def _save_metadata(self, papers: List[PaperMetadata]):
         """
         保存论文元数据
-        
+
         Args:
             papers: 论文列表
         """
         if not papers:
             return
-            
+
         # 加载现有数据
         existing_data = {}
         if self.metadata_file.exists():
@@ -263,16 +293,28 @@ class HarvestManager:
                     existing_data = json.load(f)
             except Exception as e:
                 logger.warning(f"Failed to load existing metadata: {e}")
-                
+
         # 合并新数据
         for paper in papers:
-            existing_data[paper.paper_id] = paper.model_dump()
-            
+            paper_data = paper.model_dump()
+
+            # 处理所有 datetime 字段的序列化
+            datetime_fields = ['published_date', 'updated_date', 'processed_at']
+            for field in datetime_fields:
+                if field in paper_data and paper_data[field] is not None:
+                    paper_data[field] = paper_data[field].isoformat()
+
+            existing_data[paper.paper_id] = paper_data
+
         # 保存
         try:
             with open(self.metadata_file, 'w', encoding='utf-8') as f:
                 json.dump(existing_data, f, ensure_ascii=False, indent=2)
             logger.info(f"Saved {len(papers)} papers to metadata DB")
+        except PermissionError as e:
+            logger.error(f"Permission denied when saving metadata: {e}")
+        except OSError as e:
+            logger.error(f"OS error (disk full?) when saving metadata: {e}")
         except Exception as e:
             logger.error(f"Failed to save metadata: {e}")
             
@@ -298,10 +340,8 @@ class HarvestManager:
                 
         # 如果本地没有，尝试从源获取
         if paper_id.startswith('arxiv_'):
-            async with self.harvesters[PaperSource.ARXIV] as harvester:
-                return await harvester.fetch_paper(paper_id)
-        elif paper_id.startswith('s2_'):
-            async with self.harvesters[PaperSource.SEMANTIC_SCHOLAR] as harvester:
-                return await harvester.fetch_paper(paper_id)
-                
+            if PaperSource.ARXIV in self.harvesters:
+                async with self.harvesters[PaperSource.ARXIV] as harvester:
+                    return await harvester.fetch_paper(paper_id)
+
         return None

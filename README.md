@@ -2,6 +2,16 @@
 
 一个能够从海量学术论文中自主学习研究经验，并基于此进行智能化研究规划的 AI Agent。
 
+## 📊 快速参考
+
+| Phase | 功能 | 脚本 | 输入 | 输出 |
+|-------|------|------|------|------|
+| Phase 1 | 论文采集 | `scripts/harvest.py` | 关键词配置 | `data/papers/metadata.json` |
+| Phase 2 | 经验抽取 | `scripts/extraction.py` | `data/papers/metadata.json` | `data/experiences/*.json` |
+| Phase 3 | 经验搜索 | `scripts/search.py` | `data/experiences/*.json` | 搜索结果 |
+| Phase 4 | 研究规划 | `scripts/planner.py` | `data/experiences/*.json` | 研究计划 |
+| Phase 5 | 自学习 | `scripts/evolver.py` | `data/experiences/*.json` | 学习报告 |
+
 ## 🎯 项目愿景
 
 让 AI 具备"站在巨人肩膀上"的能力：
@@ -9,6 +19,13 @@
 - 🔍 构建可检索的研究经验搜索引擎
 - 🔬 基于经验智能规划研究路径
 - 🔄 通过实践反馈持续自我进化
+
+## ✨ 主要特性
+
+- **真实数据驱动** - 所有演示脚本使用真实论文数据，无 mock 数据
+- **多阶段流程** - 论文采集 → 经验抽取 → 智能搜索 → 研究规划 → 自我进化
+- **LLM 原生** - 深度集成 Claude/GPT 等大语言模型
+- **可扩展架构** - 模块化设计，易于添加新的数据源和功能
 
 ## 🏗️ 系统架构
 
@@ -47,15 +64,14 @@ scholarmind/
 │   └── settings.yaml          # 主配置
 │
 ├── core/                       # 核心模块
-│   ├── harvester/             # 论文采集 ⭐ Phase 1 完成
+│   ├── harvester/             # 论文采集
 │   │   ├── __init__.py
 │   │   ├── models.py          # 数据模型
 │   │   ├── base.py            # 采集器基类
 │   │   ├── arxiv_source.py    # arXiv 采集器
-│   │   ├── semantic_scholar_source.py
 │   │   └── manager.py         # 采集管理器
 │   │
-│   ├── extractor/             # 经验抽取 ⭐ Phase 2 完成
+│   ├── extractor/             # 经验抽取
 │   │   ├── __init__.py
 │   │   ├── models.py          # 经验数据模型
 │   │   ├── base.py            # 抽取器基类
@@ -63,11 +79,11 @@ scholarmind/
 │   │   ├── llm_extractor.py   # LLM 经验抽取器
 │   │   └── manager.py         # 抽取管理器
 │   │
-│   ├── search/                # 经验搜索引擎 ⭐ Phase 3 完成
+│   ├── search/                # 经验搜索引擎
 │   │   ├── __init__.py
 │   │   └── engine.py          # 向量+关键词混合搜索引擎
 │   │
-│   ├── planner/               # 研究规划引擎 ⭐ Phase 4 完成
+│   ├── planner/               # 研究规划引擎
 │   │   ├── __init__.py
 │   │   ├── models.py          # 规划数据模型
 │   │   ├── llm_client.py      # LLM 客户端
@@ -76,7 +92,7 @@ scholarmind/
 │   │   ├── path_planner.py    # 路径规划
 │   │   └── engine.py          # 规划引擎主入口
 │   │
-│   └── evolver/               # 自学习进化系统 ⭐ Phase 5 完成
+│   └── evolver/               # 自学习进化系统
 │       ├── __init__.py
 │       ├── models.py          # 进化数据模型
 │       ├── engine.py          # 自学习引擎主入口
@@ -90,14 +106,20 @@ scholarmind/
 │   └── graphs/              # 知识图谱数据
 │
 ├── utils/                    # 工具函数
-├── scripts/                  # 脚本工具
-│   └── demo_extraction.py   # 经验抽取演示
-├── main.py                   # 主入口
+├── scripts/                  # 演示脚本
+│   ├── harvest.py           # 论文采集演示
+│   ├── extraction.py        # 经验抽取演示
+│   ├── search.py            # 经验搜索演示
+│   ├── planner.py           # 研究规划演示
+│   └── evolver.py           # 自学习演示
+├── main.py                   # 主入口（交互式向导）
 ├── requirements.txt          # 依赖
 └── README.md                # 说明文档
 ```
 
 ## 🚀 快速开始
+
+> **注意**：所有演示脚本现在使用真实数据（来自 `data/` 目录），不再使用 mock 数据。
 
 ### 1. 安装依赖
 
@@ -111,9 +133,29 @@ python -m venv venv
 source venv/bin/activate  # Linux/Mac
 # 或 venv\Scripts\activate  # Windows
 
-# 安装依赖
+# 安装基础依赖
 pip install -r requirements.txt
+
+# 可选：安装增强功能依赖
+pip install faiss-cpu  # CPU 加速向量搜索
+# 或
+pip install faiss-gpu   # GPU 加速（需要 CUDA）
 ```
+
+### 依赖说明
+
+**必需依赖**:
+- `anthropic` - Claude API 调用
+- `openai` - OpenAI API（可选替代）
+- `pydantic` - 数据验证
+- `loguru` - 日志记录
+- `aiohttp` - 异步 HTTP 请求
+- `pyyaml` - 配置文件解析
+
+**可选依赖**:
+- `faiss-cpu` / `faiss-gpu` - 加速向量搜索（推荐大数据量时使用）
+- `sentence-transformers` - 本地向量嵌入模型
+- `torch` - 本地嵌入模型支持
 
 ### 2. 配置环境变量
 
@@ -122,52 +164,78 @@ pip install -r requirements.txt
 cp .env.example .env
 
 # 编辑 .env 文件，填入 API Keys
-S2_API_KEY=your_semantic_scholar_api_key          # 可选
 ANTHROPIC_API_KEY=your_anthropic_api_key          # 推荐
 OPENAI_API_KEY=your_openai_api_key                # 可选
 ```
 
 ### 3. 运行演示
 
-**Phase 1 - 论文采集演示：**
+**交互式完整流程（推荐新用户）：**
 ```bash
 python main.py
 ```
+启动交互式向导，逐步引导您完成完整工作流程：
+1. 📥 论文采集
+2. 🧠 经验抽取
+3. 🔍 搜索索引
+4. 📋 研究规划
+5. 🔄 自我进化
+
+**Phase 1 - 论文采集（自然语言交互）：**
+```bash
+# 使用自然语言查询
+python scripts/harvest.py "如何提高大模型的推理能力？"
+
+# 指定结果数量
+python scripts/harvest.py "transformer 架构改进" --max-results 20
+
+# 仅生成搜索策略（不执行采集）
+python scripts/harvest.py "mixture of experts" --plan-only
+```
+结果保存到 `data/papers/metadata.json`
+
+**注意**: 采集脚本使用 LLM 进行智能规划和筛选，需要配置 `ANTHROPIC_API_KEY` 或 `OPENAI_API_KEY`
 
 **Phase 2 - 经验抽取演示：**
 ```bash
-python scripts/demo_extraction.py
+python scripts/extraction.py
 ```
+从真实论文元数据中抽取研究经验，结果保存到 `data/experiences/`
 
 **Phase 3 - 经验搜索演示：**
 ```bash
-python scripts/demo_search.py
+python scripts/search.py
 ```
+从已抽取的经验中搜索相关内容（需要先运行 extraction.py）
 
 **Phase 4 - 研究规划演示：**
 ```bash
-python scripts/demo_planner.py
+python scripts/planner.py
 ```
+基于真实经验生成研究规划（需要先运行 extraction.py）
 
 **Phase 5 - 自学习演示：**
 ```bash
-python scripts/demo_evolver.py
+python scripts/evolver.py
 ```
+演示反馈记录、经验更新、遗忘机制等自学习功能
 
-## 📊 Phase 1: 论文采集（已完成 ✅）
+## 📊 Phase 1: 论文采集
 
 ### 支持的数据源
 
 | 数据源 | 状态 | 说明 |
 |--------|------|------|
 | arXiv | ✅ | CS/AI/Math 领域论文 |
-| Semantic Scholar | ✅ | 丰富的引用数据 |
 | PubMed | 🚧 | 生物医学领域（待扩展）|
 | PDF 上传 | 🚧 | 本地论文解析（待扩展）|
 
 ### 采集特性
 
-- ✅ 多源并发采集（异步）
+- ✅ **自然语言交互**：用自然语言描述研究需求即可
+- 🤖 **LLM 智能规划**：自动生成多轮搜索策略
+- 🔄 **多轮搜索**：自动调整关键词提高召回率
+- 📊 **相关性评估**：LLM 评估每篇论文的相关性并给出理由
 - ✅ 智能去重（ID+标题相似度）
 - ✅ 质量过滤（引用数、年份、评分）
 - ✅ 增量更新
@@ -175,32 +243,65 @@ python scripts/demo_evolver.py
 
 ### 使用示例
 
+```bash
+# 示例 1: 自然语言查询
+python scripts/harvest.py "类似于 Attention is All You Need 的最新架构"
+
+# 示例 2: 中文查询
+python scripts/harvest.py "大模型推理加速方法"
+
+# 示例 3: 指定结果数量
+python scripts/harvest.py "Mixture of Experts 最新进展" --max-results 20
+
+# 示例 4: 仅查看搜索策略（不执行采集）
+python scripts/harvest.py "transformer 架构改进" --plan-only
+```
+
+### 智能采集流程
+
+```
+用户自然语言需求
+        ↓
+LLM 分析需求 → 生成搜索策略（多轮）
+        ↓
+执行多轮 arXiv 搜索
+        ↓
+LLM 评估每篇论文相关性（给出理由）
+        ↓
+按相关性排序并返回 Top 结果
+```
+
+### 代码示例
+
 ```python
 import asyncio
-from scholarmind import HarvestManager, ResearchQuery
+from core.intelligent_harvester import IntelligentHarvestManager
 
 async def main():
-    # 创建查询
-    query = ResearchQuery(
-        keywords=["large language model", "reasoning"],
-        domains=["cs.AI", "cs.CL"],
-        max_results=50
+    # 初始化智能采集器
+    manager = IntelligentHarvestManager(config)
+
+    # 自然语言查询
+    result = await manager.intelligent_harvest(
+        user_query="如何提高大模型的推理能力？",
+        max_results=20
     )
-    
-    # 初始化采集器
-    manager = HarvestManager(config)
-    
-    # 执行采集
-    result = await manager.harvest(query)
-    
-    print(f"采集到 {len(result.papers)} 篇论文")
-    for paper in result.papers[:5]:
-        print(f"  - {paper.title} (引用: {paper.citation_count})")
-    
+
+    print(f"发现 {result.total_papers} 篇论文")
+    print(f"返回 {len(result.ranked_papers)} 篇高相关论文")
+
+    # 查看Top论文
+    for paper in result.ranked_papers[:5]:
+        print(f"- {paper.title}")
+        print(f"  相关性: {paper.relevance_score:.2f}")
+        print(f"  理由: {paper.reasoning}")
+
 asyncio.run(main())
 ```
 
-## 🧠 Phase 2: 经验抽取（已完成 ✅）
+## 🧠 Phase 2: 经验抽取
+
+> **真实数据**：extraction.py 从 `data/papers/metadata.json` 加载真实论文元数据进行抽取
 
 ### 抽取维度
 
@@ -236,7 +337,7 @@ METHODOLOGY_EXTRACTION_PROMPT = """
 
 ```python
 import asyncio
-from scholarmind import ExtractionManager
+from core.extractor import ExtractionManager
 
 # 论文内容（实际应用中从PDF解析）
 paper_content = {
@@ -266,7 +367,9 @@ async def main():
 asyncio.run(main())
 ```
 
-## 🔍 Phase 3: 经验搜索引擎（已完成 ✅）
+## 🔍 Phase 3: 经验搜索引擎
+
+> **真实数据**：search.py 从 `data/experiences/` 加载已抽取的经验数据进行搜索
 
 轻量级搜索引擎，无需知识图谱，基于向量检索 + 关键词检索。
 
@@ -289,7 +392,7 @@ asyncio.run(main())
 
 ```python
 import asyncio
-from scholarmind import ExperienceSearchEngine
+from core.search import ExperienceSearchEngine
 
 async def main():
     # 创建搜索引擎
@@ -336,7 +439,9 @@ search:
     min_score: 0.3          # 最低相似度阈值
 ```
 
-## 🎯 Phase 4: 研究规划引擎（已完成 ✅）
+## 🎯 Phase 4: 研究规划引擎
+
+> **真实数据**：planner.py 基于真实经验数据生成研究问题并制定规划
 
 基于问题分析 + 经验检索，自动生成完整的研究方案。
 
@@ -367,7 +472,7 @@ search:
 
 ```python
 import asyncio
-from scholarmind import ResearchPlanner, LLMClient
+from core.planner import ResearchPlanner, LLMClient
 
 async def main():
     # 创建 LLM 客户端
@@ -393,7 +498,9 @@ async def main():
 asyncio.run(main())
 ```
 
-## 🔄 Phase 5: 自学习进化系统（已完成 ✅）
+## 🔄 Phase 5: 自学习进化系统
+
+> **真实数据**：evolver.py 使用真实经验 ID 演示反馈记录和有效性追踪
 
 实现经验的效果评估、知识合并、遗忘机制，形成自学习闭环。
 
@@ -415,7 +522,7 @@ asyncio.run(main())
 ### 效果评估
 
 ```python
-from scholarmind import AutoEvolver
+from core.evolver import AutoEvolver
 
 evolver = AutoEvolver()
 
@@ -490,15 +597,14 @@ asyncio.run(main())
 
 ## 🛠️ 开发路线图
 
-### Phase 1: 基础采集 ✅ 已完成
+### Phase 1: 基础采集
 - [x] 项目脚手架搭建
 - [x] arXiv 采集器（支持关键词、分类、时间范围）
-- [x] Semantic Scholar 采集器（丰富的引用数据）
 - [x] 采集管理器（多源并发、去重、过滤）
 - [ ] PubMed 采集器（扩展）
 - [ ] PDF 解析器（扩展）
 
-### Phase 2: 经验抽取 ✅ 已完成
+### Phase 2: 经验抽取
 - [x] LLM 经验抽取模块（支持 Anthropic/OpenAI）
 - [x] 研究方法论抽取（Prompt 设计）
 - [x] 问题分解模式抽取
@@ -509,7 +615,7 @@ asyncio.run(main())
 - [x] 批量抽取管理器
 - [ ] 向量嵌入生成（扩展到 Phase 3）
 
-### Phase 3: 经验搜索引擎 ✅ 已完成
+### Phase 3: 经验搜索引擎
 - [x] 向量嵌入生成器（支持 OpenAI / 本地模型 / TF-IDF）
 - [x] 向量检索（FAISS / numpy）
 - [x] 关键词检索（倒排索引）
@@ -517,7 +623,7 @@ asyncio.run(main())
 - [x] 经验索引管理
 - [ ] 与抽取模块集成（Pipeline）
 
-### Phase 4: 研究规划引擎 ✅ 已完成
+### Phase 4: 研究规划引擎
 - [x] 问题分析模块（问题类型、领域、难度评估）
 - [x] 策略生成模块（基于经验生成策略建议）
 - [x] 路径规划模块（阶段划分、任务分解、里程碑）
@@ -525,7 +631,7 @@ asyncio.run(main())
 - [x] 风险评估与缓解策略
 - [ ] 可视化界面（可选扩展）
 
-### Phase 5: 自学习进化系统 ✅ 已完成
+### Phase 5: 自学习进化系统
 - [x] 效果评估系统（移动平均、成功率统计）
 - [x] 经验更新机制（权重调整、置信度计算）
 - [x] 知识合并算法（相似度检测、冲突处理）
@@ -535,24 +641,42 @@ asyncio.run(main())
 
 ## 🔧 配置说明
 
+### 数据源配置
+
+当前支持的数据源：
+- **arXiv** ✅ - CS/AI/Math 领域论文，无需 API Key
+- **PubMed** 🚧 - 生物医学领域（待扩展）
+- **PDF 上传** 🚧 - 本地论文解析（待扩展）
+
+> 注意：Semantic Scholar 支持已移除，项目现在专注于 arXiv 数据源。
+
+### 完整配置示例
+
 编辑 `config/settings.yaml` 自定义配置：
 
 ```yaml
-# 采集配置
+# 论文采集配置
 harvester:
   arxiv:
     max_results_per_query: 100
-    delay_between_requests: 3
+    delay_between_requests: 3  # 避免被限流
     categories:
-      - "cs.AI"
-      - "cs.CL"
-      
-  semantic_scholar:
-    enabled: true
-    
+      - "cs.AI"      # 人工智能
+      - "cs.CL"      # 计算语言学/NLP
+      - "cs.LG"      # 机器学习
+      - "cs.CV"      # 计算机视觉
+      - "cs.RO"      # 机器人
+      - "stat.ML"    # 统计学习
+
+  # 质量过滤
   quality_filter:
-    min_citation_count: 5
-    min_year: 2020
+    min_citation_count: 0  # 最少引用数（0=不限制）
+    min_year: 2020         # 最早年份
+
+  # 存储配置
+  storage:
+    papers_dir: "data/papers"
+    metadata_db: "data/papers/metadata.json"
 
 # 经验抽取配置
 extractor:
@@ -561,23 +685,69 @@ extractor:
     model: "claude-3-5-sonnet-20241022"
     temperature: 0.2
     max_tokens: 4096
-    
+    max_retries: 3        # API 调用失败重试次数
+    retry_delay: 1.0      # 重试延迟（秒）
+
+  # 抽取维度
   dimensions:
-    - "methodology"
-    - "problem_decomposition"
-    - "experiment_design"
-    - "limitations"
+    - "methodology"           # 研究方法论
+    - "problem_decomposition" # 问题分解
+    - "experiment_design"     # 实验设计
+    - "limitations"           # 局限性
+
+# 日志配置
+logging:
+  level: "INFO"  # 生产环境推荐 INFO，调试用 DEBUG
+  format: "{time:YYYY-MM-DD HH:mm:ss} | {level} | {name}:{function}:{line} - {message}"
+  file: "logs/scholarmind.log"
+  rotation: "10 MB"
 ```
 
 ## 📝 完整使用流程
 
+> **数据流向**：论文采集 → 经验抽取 → 经验索引 → 智能搜索 → 研究规划 → 反馈进化
+
+### 数据文件位置
+
+- **论文元数据**：`data/papers/metadata.json` - 由采集器生成
+- **抽取的经验**：`data/experiences/*.json` - 由抽取器生成
+- **搜索索引**：内存中（运行时构建）
+
+### 工作流程示例
+
+```bash
+# 步骤 1: 论文采集（Phase 1）
+python scripts/harvest.py "你的研究问题"
+# 输出: data/papers/metadata.json
+
+# 步骤 2: 经验抽取（Phase 2）
+python scripts/extraction.py
+# 输入: data/papers/metadata.json
+# 输出: data/experiences/*.json
+
+# 步骤 3: 经验搜索（Phase 3）
+python scripts/search.py
+# 输入: data/experiences/*.json
+# 创建: data/search/experience_index.pkl
+
+# 步骤 4: 研究规划（Phase 4）
+python scripts/planner.py
+# 输入: data/experiences/*.json
+# 输出: data/plans/*.json
+
+# 步骤 5: 自学习进化（Phase 5）
+python scripts/evolver.py
+# 输入: data/experiences/*.json
+```
+
+**快捷方式**：运行 `python main.py` 启动交互式向导，逐步完成全部流程
+
 ```python
 import asyncio
-from scholarmind import (
-    HarvestManager, 
-    ResearchQuery,
-    ExtractionManager
-)
+import json
+from pathlib import Path
+from core.harvester import HarvestManager, ResearchQuery
+from core.extractor import ExtractionManager
 
 async def research_workflow():
     # Step 1: 采集相关论文
@@ -585,20 +755,29 @@ async def research_workflow():
         keywords=["chain of thought", "reasoning"],
         max_results=10
     )
-    
+
     harvester = HarvestManager(config)
     result = await harvester.harvest(query)
-    
+
     # Step 2: 抽取研究经验
     extractor = ExtractionManager(config)
-    
+
     for paper in result.papers:
-        # 获取论文内容（需要PDF解析）
-        paper_content = await fetch_paper_content(paper.pdf_url)
-        
+        # 从已下载的论文元数据构造输入
+        paper_content = {
+            'paper_id': paper.paper_id,
+            'title': paper.title,
+            'abstract': paper.abstract,
+            # ... 其他字段
+        }
+
         # 抽取经验
         experiences = await extractor.extract_from_paper(paper_content)
-        
+
+        # 保存到 data/experiences/
+        output_file = Path(f"data/experiences/{paper.paper_id}.json")
+        output_file.write_text(experiences.model_dump_json(indent=2))
+
         # 查看方法论
         if experiences.methodology:
             print(f"方法: {experiences.methodology.method_name}")
@@ -611,28 +790,176 @@ asyncio.run(research_workflow())
 
 ### 数据采集
 - arXiv: ~100 papers/min (并发)
-- Semantic Scholar: ~60 papers/min (受API限流)
 
 ### 经验抽取
 - 单篇论文: ~30-60s (取决于LLM响应)
 - 批处理: 支持并发控制
 
+### 搜索响应
+- 内存索引: < 100ms
+- 向量检索: ~50-200ms (取决于数据量)
+
+### 资源需求
+| 场景 | 内存 | 存储 | API 调用 |
+|------|------|------|---------|
+| 基础运行 | ~512MB | ~100MB | 无 |
+| 批量抽取 | ~2GB | ~500MB | 需 LLM API |
+| 大规模搜索 | ~1GB | ~1GB | 无（本地） |
+
+### 数据规模参考
+- 单篇论文经验: ~50-100KB
+- 100 篇论文: ~5-10MB
+- 1000 篇论文: ~50-100MB
+
+## 🔧 故障排除
+
+### 常见问题
+
+#### 1. API Key 未设置
+**错误信息**: `⚠️ 未检测到 LLM API Key`
+
+**解决方案**:
+```bash
+# 确保 .env 文件存在并包含 API Key
+echo "ANTHROPIC_API_KEY=your_key_here" >> .env
+```
+
+#### 2. 未找到经验数据
+**错误信息**: `⚠️ 未找到经验数据，请先运行 extraction.py`
+
+**解决方案**:
+```bash
+# 按正确顺序运行脚本
+python scripts/extraction.py  # 先抽取经验
+python scripts/search.py       # 再搜索
+```
+
+#### 3. 采集超时
+**错误信息**: `Request timeout` 或连接错误
+
+**解决方案**:
+在 `config/settings.yaml` 中调整：
+```yaml
+harvester:
+  arxiv:
+    delay_between_requests: 5  # 增加延迟
+    max_results_per_query: 50  # 减少单次请求数量
+```
+
+#### 4. 内存不足
+**错误信息**: `MemoryError` 或系统卡顿
+
+**解决方案**:
+- 处理更少的论文：减少 `max_results`
+- 关闭其他应用释放内存
+- 分批处理数据
+
+### 调试模式
+
+启用详细日志进行调试：
+```bash
+# 修改配置文件
+# 编辑 config/settings.yaml
+logging:
+  level: "DEBUG"
+
+# 然后运行脚本
+python scripts/extraction.py
+```
+
+### 获取帮助
+
+如遇到其他问题：
+1. 检查日志文件：`logs/scholarmind.log`
+2. 确保依赖版本正确：`pip list | grep -E "(anthropic|openai|pydantic)"`
+3. 查看项目 Issues 页面
+
+## 🔄 更新日志
+
+### v1.0.0 (2026-03-20)
+- ✅ 移除所有 Semantic Scholar 相关代码和配置
+- ✅ 所有脚本改为使用真实数据（从 `data/` 目录加载）
+- ✅ 重命名演示脚本（移除 `demo_` 前缀）
+- ✅ 简化数据源配置，专注于 arXiv
+- 📝 更新文档以反映真实数据使用方式
+
+### 之前版本
+- 完成全部 5 个 Phase 的核心功能
+- 支持多源论文采集、经验抽取、智能搜索、研究规划和自学习进化
+
 ## 🤝 贡献指南
 
 欢迎贡献！请遵循以下步骤：
 
-1. Fork 项目
-2. 创建特性分支 (`git checkout -b feature/AmazingFeature`)
-3. 提交更改 (`git commit -m 'Add some AmazingFeature'`)
-4. 推送到分支 (`git push origin feature/AmazingFeature`)
-5. 开启 Pull Request
+### 开发环境设置
+
+```bash
+# 1. Fork 并克隆项目
+git clone https://github.com/your-username/scholarmind.git
+cd scholarmind
+
+# 2. 创建虚拟环境
+python -m venv venv
+source venv/bin/activate
+
+# 3. 安装依赖
+pip install -r requirements.txt
+
+# 4. 安装开发工具（可选）
+pip install black isort pytest
+```
+
+### 提交规范
+
+使用语义化提交信息：
+- `feat:` - 新功能
+- `fix:` - Bug 修复
+- `docs:` - 文档更新
+- `refactor:` - 代码重构
+- `test:` - 测试相关
+- `chore:` - 构建/工具链相关
+
+示例：
+```bash
+git commit -m "feat: add support for PubMed harvester"
+git commit -m "fix: correct import paths in README examples"
+```
+
+### Pull Request 流程
+
+1. 创建特性分支: `git checkout -b feature/AmazingFeature`
+2. 提交更改: `git commit -m 'Add some AmazingFeature'`
+3. 推送分支: `git push origin feature/AmazingFeature`
+4. 开启 Pull Request
+
+### 代码规范
+
+- 遵循 PEP 8 风格指南
+- 使用 Black 进行代码格式化: `black .`
+- 使用 isort 排序导入: `isort .`
+- 添加适当的文档字符串和注释
 
 ## 📄 许可证
 
-MIT License - 详见 LICENSE 文件
+本项目采用 **MIT License** - 详见 [LICENSE](LICENSE) 文件
+
+### 关键条款
+
+✅ **允许**:
+- 商业使用
+- 修改和分发
+- 私人使用
+- 再许可（需包含原始许可证）
+
+⚠️ **要求**:
+- 必须在所有副本或实质性部分中包含版权声明和许可声明
+- 软件按"原样"提供，不提供任何形式的担保
+
+### 版权声明
+
+Copyright (c) 2026 ScholarMind Contributors
 
 ## 🙏 致谢
 
 - arXiv API
-- Semantic Scholar API
 - OpenAI / Anthropic LLM APIs

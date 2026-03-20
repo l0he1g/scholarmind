@@ -40,10 +40,7 @@ ENV/
 .env.*.local
 
 # Data
-data/papers/*.json
-data/experiences/*.json
-data/search/*.pkl
-data/search/*.faiss
+data/
 *.log
 logs/
 

@@ -10,7 +10,6 @@ from enum import Enum
 class PaperSource(str, Enum):
     """论文来源枚举"""
     ARXIV = "arxiv"
-    SEMANTIC_SCHOLAR = "semantic_scholar"
     PUBMED = "pubmed"
     PDF_UPLOAD = "pdf_upload"
 
