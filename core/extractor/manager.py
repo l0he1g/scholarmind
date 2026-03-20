@@ -121,35 +121,59 @@ class ExtractionManager:
     async def _save_experiences(self, experiences: ExtractedExperiences):
         """
         保存经验到磁盘
-        
+
         Args:
             experiences: 经验对象
         """
         file_path = self.storage_dir / f"{experiences.paper_id}.json"
-        
+
         try:
+            # 使用 Pydantic 的 model_dump(mode='json') 处理 datetime 序列化
+            data = experiences.model_dump(mode='json')
+
             with open(file_path, 'w', encoding='utf-8') as f:
-                json.dump(experiences.model_dump(), f, ensure_ascii=False, indent=2)
+                json.dump(data, f, ensure_ascii=False, indent=2)
             logger.info(f"Saved experiences for {experiences.paper_id}")
+        except PermissionError as e:
+            logger.error(f"Permission denied when saving experiences for {experiences.paper_id}: {e}")
+            raise
+        except OSError as e:
+            logger.error(f"OS error when saving experiences for {experiences.paper_id}: {e}")
+            raise
         except Exception as e:
-            logger.error(f"Failed to save experiences: {e}")
+            logger.error(f"Failed to save experiences for {experiences.paper_id}: {e}")
+            raise
             
     async def _load_experiences(self, paper_id: str) -> ExtractedExperiences:
         """
         从磁盘加载经验
-        
+
         Args:
             paper_id: 论文ID
-            
+
         Returns:
             经验对象
         """
+        from pydantic import ValidationError
+
         file_path = self.storage_dir / f"{paper_id}.json"
-        
-        with open(file_path, 'r', encoding='utf-8') as f:
-            data = json.load(f)
-            
-        return ExtractedExperiences(**data)
+
+        try:
+            with open(file_path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            return ExtractedExperiences(**data)
+        except FileNotFoundError:
+            logger.error(f"Experience file not found: {file_path}")
+            raise
+        except json.JSONDecodeError as e:
+            logger.error(f"Invalid JSON in experience file {paper_id}: {e}")
+            raise
+        except ValidationError as e:
+            logger.error(f"Invalid experience data structure for {paper_id}: {e}")
+            raise
+        except Exception as e:
+            logger.error(f"Failed to load experiences for {paper_id}: {e}")
+            raise
         
     def get_experience_stats(self) -> Dict[str, Any]:
         """

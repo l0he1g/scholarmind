@@ -1,10 +1,5 @@
 # ScholarMind 配置文件
 
-app:
-  name: "ScholarMind"
-  version: "0.1.0"
-  debug: true
-  
 # 数据采集配置
 harvester:
   # arXiv 配置
@@ -22,33 +17,12 @@ harvester:
       - "cs.DB"      # 数据库
       - "cs.DC"      # 分布式计算
       - "stat.ML"    # 统计学习
-    
-  # Semantic Scholar 配置
-  semantic_scholar:
-    enabled: true
-    base_url: "https://api.semanticscholar.org/graph/v1"
-    api_key: ""  # 从环境变量读取
-    max_results_per_query: 100
-    delay_between_requests: 1
-    fields_of_study:
-      - "Computer Science"
-      - "Mathematics"
-      - "Engineering"
-      - "Medicine"
-    
-  # PubMed 配置（生物医学）
-  pubmed:
-    enabled: false  # 默认关闭，需要时开启
-    base_url: "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
-    email: ""  # 用于标识请求者
-    max_results_per_query: 100
-    
+
   # 质量过滤
   quality_filter:
-    min_citation_count: 5  # 最少引用数
+    min_citation_count: 0  # 最少引用数（0=不限制，适合新论文）
     min_year: 2020         # 最早年份
-    max_papers_per_batch: 500
-    
+
   # 存储配置
   storage:
     papers_dir: "data/papers"
@@ -62,76 +36,65 @@ extractor:
     model: "claude-3-5-sonnet-20241022"
     temperature: 0.2
     max_tokens: 4096
-    
-  # 抽取维度
-  dimensions:
-    - "methodology"      # 方法论
-    - "problem_decomposition"  # 问题分解
-    - "experiment_design"      # 实验设计
-    - "limitations"            # 局限性
-    - "related_work"           # 相关工作
-    
-  # 批处理配置
-  batch:
-    batch_size: 5
-    max_concurrent: 3
-    
-# 经验搜索引擎配置（Phase 3）
+    max_retries: 3        # API调用失败重试次数
+    retry_delay: 1.0      # 重试延迟（秒）
+
+# 经验搜索配置
 search:
   # 向量嵌入配置
   embedding:
-    provider: "openai"  # 选项: openai, local, tfidf
-    model: "text-embedding-3-small"  # 或 text-embedding-3-large
-    dimension: 1536
-    api_key: ""  # 从环境变量读取 OPENAI_API_KEY
-    
-    # 本地模型配置（provider=local 时使用）
-    local_model: "all-MiniLM-L6-v2"  # sentence-transformers 模型
-    
-  # 混合搜索权重
-  vector_weight: 0.7    # 向量搜索权重
-  keyword_weight: 0.3   # 关键词搜索权重
-  
-  # 检索配置
-  retrieval:
-    top_k: 10           # 默认返回结果数
-    min_score: 0.3      # 最低相似度阈值
-    
-  # 存储配置
-  storage:
-    index_dir: "data/search"
-    
-# 研究规划配置
-planner:
-  # 规划策略
-  strategies:
-    - "depth_first"    # 深度优先
-    - "breadth_first"  # 广度优先
-    - "hybrid"         # 混合策略
-    
-  # 最大规划深度
-  max_depth: 5
-  
-  # 相似度阈值
-  similarity_threshold: 0.75
-  
-# 自学习配置
-evolver:
-  # 学习率
-  learning_rate: 0.1
-  
-  # 遗忘因子（时间衰减）
-  decay_factor: 0.95
-  
-  # 最低有效阈值
-  min_effectiveness: 0.3
-  
-  # 定期清理间隔（天）
-  cleanup_interval: 7
-  
+    provider: "openai"  # 选项: "openai" | "local" | "tfidf"
+
+    # 硅基流动 BAAI/bge-m3 配置（默认）
+    base_url: "https://api.siliconflow.cn/v1"  # 硅基流动 API endpoint
+    model: "BAAI/bge-m3"  # bge-m3: 1024维，支持多语言
+    dimension: 1024
+
+    # 其他可选配置
+    # OpenAI 官方配置:
+    # base_url: null
+    # model: "text-embedding-3-small"  # 1536维
+    # dimension: 1536
+    # 或 "text-embedding-3-large"  # 3072维
+
+    # 本地模型配置 (provider=local 时使用)
+    # provider: "local"
+    # model: "all-MiniLM-L6-v2"  # 384维
+    # dimension: 384
+
+    # TF-IDF 配置 (provider=tfidf 时使用)
+    # provider: "tfidf"
+    # dimension: 512
+
+  # 搜索权重配置
+  vector_weight: 0.7    # 向量搜索权重 (0.0-1.0)
+  keyword_weight: 0.3   # 关键词搜索权重 (0.0-1.0)
+
+# 智能采集配置
+intelligent_harvester:
+  # LLM 配置（用于关键词规划和结果筛选）
+  llm:
+    provider: "anthropic"  # 或 "openai"
+    model: "claude-3-5-sonnet-20241022"
+    temperature: 0.3
+    max_tokens: 4096
+
+  # 搜索策略配置
+  max_rounds: 3                  # 最大搜索轮次
+  max_concurrent_rounds: 2       # 最大并发轮次数
+  ranking_batch_size: 10         # 结果评估批次大小
+  relevance_threshold: 0.3       # 相关性阈值（低于此分数的论文将被过滤）
+
+  # 默认配置
+  default_domains:               # 默认 arXiv 分类
+    - "cs.AI"
+    - "cs.CL"
+    - "cs.LG"
+    - "cs.CV"
+
 # 日志配置
 logging:
-  level: "INFO"
+  level: "DEBUG"
   format: "<green>{time:YYYY-MM-DD HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>"
   file: "logs/scholarmind.log"
   rotation: "10 MB"
